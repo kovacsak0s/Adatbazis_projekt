@@ -1244,7 +1244,7 @@ def fomenu():
             adott_felhasznalohoz_tartozo_menu = {
                 1: onkormanyzat_dolgozoi,
                 2: onkormanyzat_eszkozei,
-                3: onkormanyzat_karbantartasai,
+                3: bejelentett_hibak_allapota,
                 4: onkormanyzat_karbantartasai,
                 5: kilepes,
             }
