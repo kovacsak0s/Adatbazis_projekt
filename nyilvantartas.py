@@ -39,79 +39,6 @@ def onkormanyzatok_listaja():
     onkormanyzatok = res.fetchall()
     for onkormanyzat in onkormanyzatok:
         print(onkormanyzat[0])
-def uj_felhasznalo_hozzaadasa():
-    if jelenlegi_felhasznalo[4] == 2:
-        onkormanyzat_id = jelenlegi_felhasznalo[1]
-        if onkormanyzat_id is None:
-            print("Nincs hozzárendelve önkormányzat a felhasználóhoz.")
-            return
-    else:
-        onkormanyzatok_listaja()
-        while True:
-            keresett_onkormanyzat = input(
-                "\nAdja meg az önkormányzat nevét, ahova a felhasználót rögzíteni szeretné: ").strip()
-            res = cur.execute("SELECT id FROM Onkormanyzat WHERE nev = ?", (keresett_onkormanyzat,))
-            talalat = res.fetchone()
-            if talalat is not None:
-                onkormanyzat_id = talalat[0]
-                break
-            else:
-                print("Nem található ilyen nevű önkormányzat! Próbálja újra.")
-
-    while True:
-        keresett_onkormanyzat = input("\nAdja meg az önkormányzat nevét, ahova a felhasználót rögzíteni szeretné: ").strip()
-        res = cur.execute("SELECT id FROM Onkormanyzat WHERE nev = ?", (keresett_onkormanyzat,))
-        talalat = res.fetchone()
-
-        if talalat is not None:
-            onkormanyzat_id = talalat[0]
-            break
-        else:
-            print("Nem található ilyen nevű önkormányzat! Próbálja újra.")
-
-    while True:
-        u_felhasznalo_neve = input("Felhasználó neve: ").strip()
-        if u_felhasznalo_neve:
-            break
-        print("A felhasználó nevét kötelező megadni!")
-
-    while True:
-        try:
-            u_felhasznalo_szintje = int(input("Felhasználó szintje (2/3): ").strip())
-            if u_felhasznalo_szintje in (2, 3):
-                break
-            else:
-                print("A felhasználói szint csak 2 vagy 3 lehet!")
-        except ValueError:
-            print("A felhasználói szintnek számnak kell lennie!")
-
-    while True:
-        u_felhasznalo_bejelentkezesi_azonositoja = input("Felhasználó bejelentkezési azonosítója: ").strip()
-        if not u_felhasznalo_bejelentkezesi_azonositoja:
-            print("A bejelentkezési azonosítót kötelező megadni!")
-            continue
-
-        res = cur.execute(
-            "SELECT id FROM Felhasznalo WHERE bejelentkezesi_azonosito = ?",
-            (u_felhasznalo_bejelentkezesi_azonositoja,)
-        )
-        if res.fetchone() is not None:
-            print("Ez a bejelentkezési azonosító már foglalt! Adjon meg másikat.")
-            continue
-        break
-
-    u_felhasznalo_email = input("Felhasználó e-mail címe: ").strip() or None
-    u_felhasznalo_telefonszam = input("Felhasználó telefonszáma: ").strip() or None
-
-    cur.execute(
-        "INSERT INTO Felhasznalo (onkormanyzat_id, nev, email, telefonszam, felhasznaloi_szint, bejelentkezesi_azonosito) "
-        "VALUES (?, ?, ?, ?, ?, ?)",
-        (onkormanyzat_id, u_felhasznalo_neve, u_felhasznalo_email, u_felhasznalo_telefonszam,
-         u_felhasznalo_szintje, u_felhasznalo_bejelentkezesi_azonositoja)
-    )
-    con.commit()
-    print("\nFelhasználó sikeresen rögzítve!\n")
-
 def uj_onkormanyzat_rogzitese():
     print("-----------------------------------")
     print("Adja meg az új önkormányzat adatait")
@@ -246,27 +173,94 @@ def onkormanyzatok_kezelese():
         else:
             print("Érvénytelen választás!")
 
+def felhasznalok_listaja_onkormanyzat_szerint(onk_id, onk_nev=None):
+    if onk_nev is None:
+        res_onk = cur.execute("SELECT nev FROM Onkormanyzat WHERE id = ?", (onk_id,))
+        sor = res_onk.fetchone()
+        onk_nev = sor[0] if sor else "Ismeretlen"
 
-def felhasznalok_listaja_admin():
-    sql = """SELECT Felhasznalo.id, Felhasznalo.nev, Onkormanyzat.nev, Felhasznalo.felhasznaloi_szint,
-                    Felhasznalo.bejelentkezesi_azonosito, Felhasznalo.email, Felhasznalo.telefonszam
-             FROM Felhasznalo
-             LEFT JOIN Onkormanyzat ON Felhasznalo.onkormanyzat_id = Onkormanyzat.id
-             ORDER BY Felhasznalo.id"""
-    res = cur.execute(sql)
+    res = cur.execute("""
+        SELECT Felhasznalo.id, Felhasznalo.nev, Onkormanyzat.nev, Felhasznalo.felhasznaloi_szint,
+               Felhasznalo.bejelentkezesi_azonosito, Felhasznalo.email, Felhasznalo.telefonszam
+        FROM Felhasznalo
+        INNER JOIN Onkormanyzat ON Felhasznalo.onkormanyzat_id = Onkormanyzat.id
+        WHERE Felhasznalo.onkormanyzat_id = ?
+        ORDER BY Felhasznalo.nev
+    """, (onk_id,))
     felhasznalok = res.fetchall()
 
     print("\n-----------------------------------")
-    print("Rögzített felhasználók:")
+    print(f"Rögzített felhasználók ({onk_nev}):")
     print("-----------------------------------")
+    if not felhasznalok:
+        print("Nincs rögzített felhasználó ehhez az önkormányzathoz.")
     for f in felhasznalok:
-        onk_nev = f[2] if f[2] else "Nincs (Rendszergazda)"
         email = f[5] if f[5] else "Nincs megadva"
         tel = f[6] if f[6] else "Nincs megadva"
-        print(f"ID: {f[0]} | Név: {f[1]} | Önkormányzat: {onk_nev} | Szint: {f[3]} | Azonosító: {f[4]} | E-mail: {email} | Tel.: {tel}")
+        print(f"ID: {f[0]} | Név: {f[1]} | Önkormányzat: {f[2]} | Szint: {f[3]} | Azonosító: {f[4]} | E-mail: {email} | Tel.: {tel}")
     print("-----------------------------------\n")
+def uj_felhasznalo_hozzaadasa():
+    if jelenlegi_felhasznalo[4] == 2:
+        onkormanyzat_id = jelenlegi_felhasznalo[1]
+        onkormanyzat_nev = None
+        if onkormanyzat_id is None:
+            print("Nincs hozzárendelve önkormányzat a felhasználóhoz.")
+            return
+    else:
+        onkormanyzat_id, onkormanyzat_nev = onkormanyzat_id_kivalasztas(
+            "\nAdja meg az önkormányzat nevét, ahova a felhasználót rögzíteni szeretné: "
+        )
+
+    felhasznalok_listaja_onkormanyzat_szerint(onkormanyzat_id, onkormanyzat_nev)
+
+    while True:
+        u_felhasznalo_neve = input("Felhasználó neve: ").strip()
+        if u_felhasznalo_neve:
+            break
+        print("A felhasználó nevét kötelező megadni!")
+
+    while True:
+        try:
+            u_felhasznalo_szintje = int(input("Felhasználó szintje (2/3): ").strip())
+            if u_felhasznalo_szintje in (2, 3):
+                break
+            else:
+                print("A felhasználói szint csak 2 vagy 3 lehet!")
+        except ValueError:
+            print("A felhasználói szintnek számnak kell lennie!")
+
+    while True:
+        u_felhasznalo_bejelentkezesi_azonositoja = input("Felhasználó bejelentkezési azonosítója: ").strip()
+        if not u_felhasznalo_bejelentkezesi_azonositoja:
+            print("A bejelentkezési azonosítót kötelező megadni!")
+            continue
+
+        res = cur.execute(
+            "SELECT id FROM Felhasznalo WHERE bejelentkezesi_azonosito = ?",
+            (u_felhasznalo_bejelentkezesi_azonositoja,)
+        )
+        if res.fetchone() is not None:
+            print("Ez a bejelentkezési azonosító már foglalt! Adjon meg másikat.")
+            continue
+        break
+
+    u_felhasznalo_email = input("Felhasználó e-mail címe: ").strip() or None
+    u_felhasznalo_telefonszam = input("Felhasználó telefonszáma: ").strip() or None
+
+    cur.execute(
+        "INSERT INTO Felhasznalo (onkormanyzat_id, nev, email, telefonszam, felhasznaloi_szint, bejelentkezesi_azonosito) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        (onkormanyzat_id, u_felhasznalo_neve, u_felhasznalo_email, u_felhasznalo_telefonszam,
+         u_felhasznalo_szintje, u_felhasznalo_bejelentkezesi_azonositoja)
+    )
+    con.commit()
+    felhasznalok_listaja_onkormanyzat_szerint(onkormanyzat_id, onkormanyzat_nev)
+    print("\nFelhasználó sikeresen rögzítve!\n")
 def felhasznalo_modositasa():
-    felhasznalok_listaja_admin()
+    onk_id, onk_nev = onkormanyzat_id_kivalasztas(
+        "\nAdja meg az önkormányzat nevét, amelynek a felhasználóját módosítani szeretné: "
+    )
+    felhasznalok_listaja_onkormanyzat_szerint(onk_id, onk_nev)
 
     while True:
         try:
@@ -275,12 +269,12 @@ def felhasznalo_modositasa():
                 return
             res = cur.execute(
                 "SELECT id, onkormanyzat_id, nev, email, telefonszam, felhasznaloi_szint, bejelentkezesi_azonosito "
-                "FROM Felhasznalo WHERE id = ?", (f_id,)
+                "FROM Felhasznalo WHERE id = ? AND onkormanyzat_id = ?", (f_id, onk_id)
             )
             felhasznalo = res.fetchone()
             if felhasznalo is not None:
                 break
-            print("Nem található ilyen ID-jú felhasználó! Próbálja újra.")
+            print("Nem található ilyen ID-jú felhasználó ennél az önkormányzatnál! Próbálja újra.")
         except ValueError:
             print("Kérjük egy egész számot adjon meg!")
 
@@ -289,7 +283,6 @@ def felhasznalo_modositasa():
     uj_email = input(f"E-mail [{felhasznalo[3] or 'Nincs'}]: ").strip() or felhasznalo[3]
     uj_tel = input(f"Telefonszám [{felhasznalo[4] or 'Nincs'}]: ").strip() or felhasznalo[4]
 
-    # Jogosultsági szint módosítása (rendszergazda szintje marad 1, többieké 2 vagy 3)
     if felhasznalo[5] == 1:
         uj_szint = 1
     else:
@@ -318,20 +311,11 @@ def felhasznalo_modositasa():
             continue
         break
 
-    # Önkormányzat módosítása (ha nem rendszergazda)
     uj_onk_id = felhasznalo[1]
     if felhasznalo[5] != 1:
         valtoztat_onk = input("Módosítja a hozzárendelt önkormányzatot? (i/n) [n]: ").strip().lower()
         if valtoztat_onk == "i":
-            onkormanyzatok_listaja()
-            while True:
-                keresett_onk = input("Új önkormányzat neve: ").strip()
-                res = cur.execute("SELECT id FROM Onkormanyzat WHERE nev = ?", (keresett_onk,))
-                talalat = res.fetchone()
-                if talalat is not None:
-                    uj_onk_id = talalat[0]
-                    break
-                print("Nem található ilyen nevű önkormányzat! Próbálja újra.")
+            uj_onk_id, _ = onkormanyzat_id_kivalasztas("Új önkormányzat neve: ")
 
     cur.execute(
         """UPDATE Felhasznalo
@@ -341,20 +325,26 @@ def felhasznalo_modositasa():
         (uj_onk_id, uj_nev, uj_email, uj_tel, uj_szint, uj_azonosito, f_id)
     )
     con.commit()
-    felhasznalok_listaja_admin()
+    felhasznalok_listaja_onkormanyzat_szerint(onk_id, onk_nev)
     print("\nFelhasználó adatai sikeresen frissítve!\n")
 def felhasznalo_torlese():
-    felhasznalok_listaja_admin()
+    onk_id, onk_nev = onkormanyzat_id_kivalasztas(
+        "\nAdja meg az önkormányzat nevét, amelynek a felhasználóját törölni szeretné: "
+    )
+    felhasznalok_listaja_onkormanyzat_szerint(onk_id, onk_nev)
 
     while True:
         try:
             f_id = int(input("Adja meg a törölni kívánt felhasználó ID-ját (0 = mégse): ").strip())
             if f_id == 0:
                 return
-            res = cur.execute("SELECT nev, felhasznaloi_szint FROM Felhasznalo WHERE id = ?", (f_id,))
+            res = cur.execute(
+                "SELECT nev, felhasznaloi_szint FROM Felhasznalo WHERE id = ? AND onkormanyzat_id = ?",
+                (f_id, onk_id)
+            )
             felhasznalo = res.fetchone()
             if felhasznalo is None:
-                print("Nem található ilyen ID-jú felhasználó!")
+                print("Nem található ilyen ID-jú felhasználó ennél az önkormányzatnál!")
                 continue
             if felhasznalo[1] == 1:
                 print("A rendszergazdai fiók nem törölhető!")
@@ -368,7 +358,7 @@ def felhasznalo_torlese():
         try:
             cur.execute("DELETE FROM Felhasznalo WHERE id = ?", (f_id,))
             con.commit()
-            felhasznalok_listaja_admin()
+            felhasznalok_listaja_onkormanyzat_szerint(onk_id, onk_nev)
             print("\nFelhasználó sikeresen törölve!\n")
         except sqlite3.IntegrityError:
             print("\nHiba: A felhasználó nem törölhető, mert már tartozik hozzá hibabejelentés!\n")
@@ -438,6 +428,8 @@ def eszkozok_listaja_onkormanyzat_szerint(onkormanyzat_nev):
     print("\n-----------------------------------")
     print(f"Rögzített eszközök ({onkormanyzat_nev}):")
     print("-----------------------------------")
+    if not eszkozok:
+        print("Nincs rögzített eszköz ehhez az önkormányzathoz.")
     for e in eszkozok:
         datum = e[4] if e[4] else "Nincs"
         tipus = e[5] if e[5] else "Nincs"
@@ -476,6 +468,9 @@ def uj_eszkoz_rogzitese():
     eszkozok_listaja_onkormanyzat_szerint(onkormanyzat_nev)
     print("\nEszköz sikeresen rögzítve!\n")
 def eszkoz_modositasa():
+    onk_id, onk_nev = onkormanyzat_id_kivalasztas("\nAdja meg az önkormányzat nevét, amelynek az eszközét módosítani szeretné: ")
+    eszkozok_listaja_onkormanyzat_szerint(onk_nev)
+
     while True:
         try:
             e_id = int(input("Adja meg a módosítandó eszköz ID-ját (0 = mégse): ").strip())
@@ -483,12 +478,12 @@ def eszkoz_modositasa():
                 return
             res = cur.execute(
                 "SELECT id, onkormanyzat_id, eszkoz_neve, leltari_szam, beszerzes_datuma, eszkoz_leirasa, tipus "
-                "FROM Eszkoz WHERE id = ?", (e_id,)
+                "FROM Eszkoz WHERE id = ? AND onkormanyzat_id = ?", (e_id, onk_id)
             )
             eszkoz = res.fetchone()
             if eszkoz is not None:
                 break
-            print("Nem található ilyen ID-jú eszköz!")
+            print("Nem található ilyen ID-jú eszköz ennél az önkormányzatnál!")
         except ValueError:
             print("Kérjük egy egész számot adjon meg!")
 
@@ -513,15 +508,7 @@ def eszkoz_modositasa():
     uj_onk_id = eszkoz[1]
     valtoztat_onk = input("Áthelyezi az eszközt másik önkormányzathoz? (i/n) [n]: ").strip().lower()
     if valtoztat_onk == "i":
-        onkormanyzatok_listaja()
-        while True:
-            keresett_onk = input("Új önkormányzat neve: ").strip()
-            res = cur.execute("SELECT id FROM Onkormanyzat WHERE nev = ?", (keresett_onk,))
-            talalat = res.fetchone()
-            if talalat is not None:
-                uj_onk_id = talalat[0]
-                break
-            print("Nem található ilyen nevű önkormányzat! Próbálja újra.")
+        uj_onk_id, _ = onkormanyzat_id_kivalasztas("Új önkormányzat neve: ")
 
     cur.execute(
         """UPDATE Eszkoz
@@ -531,21 +518,26 @@ def eszkoz_modositasa():
         (uj_onk_id, uj_nev, uj_leltari, uj_datum, uj_leiras, uj_tipus, e_id)
     )
     con.commit()
-    eszkozok_listaja_admin()
+
+    eszkozok_listaja_onkormanyzat_szerint(onk_nev)
     print("\nEszköz adatai sikeresen frissítve!\n")
 def eszkoz_torlese():
-    eszkozok_listaja_admin()
+    onk_id, onk_nev = onkormanyzat_id_kivalasztas("\nAdja meg az önkormányzat nevét, amelynek az eszközét törölni szeretné: ")
+    eszkozok_listaja_onkormanyzat_szerint(onk_nev)
 
     while True:
         try:
             e_id = int(input("Adja meg a törölni kívánt eszköz ID-ját (0 = mégse): ").strip())
             if e_id == 0:
                 return
-            res = cur.execute("SELECT eszkoz_neve, leltari_szam FROM Eszkoz WHERE id = ?", (e_id,))
+            res = cur.execute(
+                "SELECT eszkoz_neve, leltari_szam FROM Eszkoz WHERE id = ? AND onkormanyzat_id = ?",
+                (e_id, onk_id)
+            )
             eszkoz = res.fetchone()
             if eszkoz is not None:
                 break
-            print("Nem található ilyen ID-jú eszköz!")
+            print("Nem található ilyen ID-jú eszköz ennél az önkormányzatnál!")
         except ValueError:
             print("Kérjük egy egész számot adjon meg!")
 
@@ -554,7 +546,7 @@ def eszkoz_torlese():
         try:
             cur.execute("DELETE FROM Eszkoz WHERE id = ?", (e_id,))
             con.commit()
-            eszkozok_listaja_admin()
+            eszkozok_listaja_onkormanyzat_szerint(onk_nev)
             print("\nEszköz sikeresen törölve!\n")
         except sqlite3.IntegrityError:
             print("\nHiba: Az eszköz nem törölhető, mert kapcsolódik hozzá belépési azonosító, karbantartás vagy hibabejelentés!\n")
@@ -802,15 +794,15 @@ def belepesi_azonositok_listazasa():
     sql = """SELECT Belepesi_azonosito.id, Onkormanyzat.nev, Eszkoz.eszkoz_neve, Eszkoz.leltari_szam,
                     Belepesi_azonosito.rendszer_neve, Belepesi_azonosito.belepesi_azonosito,
                     Belepesi_azonosito.jelszo
-            FROM Belepesi_azonosito
-            INNER JOIN Eszkoz ON Belepesi_azonosito.eszkoz_id = Eszkoz.id
-            INNER JOIN Onkormanyzat ON Eszkoz.onkormanyzat_id = Onkormanyzat.id
-            ORDER BY Onkormanyzat.nev, Eszkoz.eszkoz_neve"""
+             FROM Belepesi_azonosito
+             INNER JOIN Eszkoz ON Belepesi_azonosito.eszkoz_id = Eszkoz.id
+             INNER JOIN Onkormanyzat ON Eszkoz.onkormanyzat_id = Onkormanyzat.id
+             ORDER BY Onkormanyzat.nev, Eszkoz.eszkoz_neve"""
     res = cur.execute(sql)
     azonositok = res.fetchall()
 
     print("\n-----------------------------------")
-    print("Eszközökhöz tartozó belépési azonosítók és jelszavak:")
+    print("Összes eszközökhöz tartozó belépési azonosító és jelszó:")
     print("-----------------------------------")
     if not azonositok:
         print("Nincs rögzített belépési azonosító.")
@@ -818,18 +810,50 @@ def belepesi_azonositok_listazasa():
         print(f"ID: {a[0]} | Önkormányzat: {a[1]} | Eszköz: {a[2]} ({a[3]})")
         print(f"   Rendszer: {a[4]} | Felhasználónév/Azonosító: {a[5]} | Jelszó: {a[6]}")
     print("-----------------------------------\n")
+def belepesi_azonositok_listazasa_onkormanyzat_szerint(onk_id, onk_nev=None):
+    if onk_nev is None:
+        res_onk = cur.execute("SELECT nev FROM Onkormanyzat WHERE id = ?", (onk_id,))
+        sor = res_onk.fetchone()
+        onk_nev = sor[0] if sor else "Ismeretlen"
+
+    sql = """SELECT Belepesi_azonosito.id, Onkormanyzat.nev, Eszkoz.eszkoz_neve, Eszkoz.leltari_szam,
+                    Belepesi_azonosito.rendszer_neve, Belepesi_azonosito.belepesi_azonosito,
+                    Belepesi_azonosito.jelszo
+             FROM Belepesi_azonosito
+             INNER JOIN Eszkoz ON Belepesi_azonosito.eszkoz_id = Eszkoz.id
+             INNER JOIN Onkormanyzat ON Eszkoz.onkormanyzat_id = Onkormanyzat.id
+             WHERE Onkormanyzat.id = ?
+             ORDER BY Eszkoz.eszkoz_neve, Belepesi_azonosito.rendszer_neve"""
+    res = cur.execute(sql, (onk_id,))
+    azonositok = res.fetchall()
+
+    print("\n-----------------------------------")
+    print(f"Belépési azonosítók és jelszavak ({onk_nev}):")
+    print("-----------------------------------")
+    if not azonositok:
+        print("Nincs rögzített belépési azonosító ehhez az önkormányzathoz.")
+    for a in azonositok:
+        print(f"ID: {a[0]} | Önkormányzat: {a[1]} | Eszköz: {a[2]} ({a[3]})")
+        print(f"   Rendszer: {a[4]} | Felhasználónév/Azonosító: {a[5]} | Jelszó: {a[6]}")
+    print("-----------------------------------\n")
 def uj_belepesi_azonosito_rogzitese():
-    eszkozok_listaja_admin()
+    onk_id, onk_nev = onkormanyzat_id_kivalasztas(
+        "\nAdja meg az önkormányzat nevét, amelynek az eszközéhez belépési adatot rögzít: "
+    )
+    eszkozok_listaja_onkormanyzat_szerint(onk_nev)
 
     while True:
         try:
             e_id = int(input("Adja meg az eszköz ID-ját, amelyhez belépési adatot rögzít (0 = mégse): ").strip())
             if e_id == 0:
                 return
-            res = cur.execute("SELECT id FROM Eszkoz WHERE id = ?", (e_id,))
+            res = cur.execute(
+                "SELECT id FROM Eszkoz WHERE id = ? AND onkormanyzat_id = ?",
+                (e_id, onk_id)
+            )
             if res.fetchone() is not None:
                 break
-            print("Nem található ilyen ID-jú eszköz!")
+            print("Nem található ilyen ID-jú eszköz ennél az önkormányzatnál!")
         except ValueError:
             print("Kérjük egy egész számot adjon meg!")
 
@@ -857,10 +881,13 @@ def uj_belepesi_azonosito_rogzitese():
         (e_id, rendszer_neve, azonosito, jelszo)
     )
     con.commit()
-    eszkozok_listaja_admin()
+    belepesi_azonositok_listazasa_onkormanyzat_szerint(onk_id, onk_nev)
     print("\nBelépési azonosító és jelszó sikeresen rögzítve!\n")
 def belepesi_azonosito_modositasa():
-    belepesi_azonositok_listazasa()
+    onk_id, onk_nev = onkormanyzat_id_kivalasztas(
+        "\nAdja meg az önkormányzat nevét, amelynek a belépési adatát módosítani szeretné: "
+    )
+    belepesi_azonositok_listazasa_onkormanyzat_szerint(onk_id, onk_nev)
 
     while True:
         try:
@@ -868,13 +895,17 @@ def belepesi_azonosito_modositasa():
             if b_id == 0:
                 return
             res = cur.execute(
-                "SELECT id, rendszer_neve, belepesi_azonosito, jelszo FROM Belepesi_azonosito WHERE id = ?",
-                (b_id,)
+                """SELECT Belepesi_azonosito.id, Belepesi_azonosito.rendszer_neve,
+                          Belepesi_azonosito.belepesi_azonosito, Belepesi_azonosito.jelszo
+                   FROM Belepesi_azonosito
+                   INNER JOIN Eszkoz ON Belepesi_azonosito.eszkoz_id = Eszkoz.id
+                   WHERE Belepesi_azonosito.id = ? AND Eszkoz.onkormanyzat_id = ?""",
+                (b_id, onk_id)
             )
             adat = res.fetchone()
             if adat is not None:
                 break
-            print("Nem található ilyen ID-jú rekord!")
+            print("Nem található ilyen ID-jú rekord ennél az önkormányzatnál!")
         except ValueError:
             print("Kérjük egy egész számot adjon meg!")
 
@@ -885,15 +916,18 @@ def belepesi_azonosito_modositasa():
 
     cur.execute(
         """UPDATE Belepesi_azonosito
-            SET rendszer_neve = ?, belepesi_azonosito = ?, jelszo = ?
-            WHERE id = ?""",
+           SET rendszer_neve = ?, belepesi_azonosito = ?, jelszo = ?
+           WHERE id = ?""",
         (uj_rendszer, uj_azonosito, uj_jelszo, b_id)
     )
     con.commit()
-    belepesi_azonositok_listazasa()
+    belepesi_azonositok_listazasa_onkormanyzat_szerint(onk_id, onk_nev)
     print("\nBelépési adatok sikeresen frissítve!\n")
 def belepesi_azonosito_torlese():
-    belepesi_azonositok_listazasa()
+    onk_id, onk_nev = onkormanyzat_id_kivalasztas(
+        "\nAdja meg az önkormányzat nevét, amelynek a belépési adatát törölni szeretné: "
+    )
+    belepesi_azonositok_listazasa_onkormanyzat_szerint(onk_id, onk_nev)
 
     while True:
         try:
@@ -901,13 +935,16 @@ def belepesi_azonosito_torlese():
             if b_id == 0:
                 return
             res = cur.execute(
-                "SELECT rendszer_neve, belepesi_azonosito FROM Belepesi_azonosito WHERE id = ?",
-                (b_id,)
+                """SELECT Belepesi_azonosito.rendszer_neve, Belepesi_azonosito.belepesi_azonosito
+                   FROM Belepesi_azonosito
+                   INNER JOIN Eszkoz ON Belepesi_azonosito.eszkoz_id = Eszkoz.id
+                   WHERE Belepesi_azonosito.id = ? AND Eszkoz.onkormanyzat_id = ?""",
+                (b_id, onk_id)
             )
             adat = res.fetchone()
             if adat is not None:
                 break
-            print("Nem található ilyen ID-jú rekord!")
+            print("Nem található ilyen ID-jú rekord ennél az önkormányzatnál!")
         except ValueError:
             print("Kérjük egy egész számot adjon meg!")
 
@@ -915,14 +952,14 @@ def belepesi_azonosito_torlese():
     if megerosites == "i":
         cur.execute("DELETE FROM Belepesi_azonosito WHERE id = ?", (b_id,))
         con.commit()
-        belepesi_azonositok_listazasa()
+        belepesi_azonositok_listazasa_onkormanyzat_szerint(onk_id, onk_nev)
         print("\nBelépési azonosító sikeresen törölve!\n")
     else:
         print("\nTörlés megszakítva.\n")
 def belepesi_azonositok_kezelese():
     while True:
         print("\n--- Belépési azonosítók és jelszavak kezelése ---")
-        print("1. Belépési azonosítók megtekintése")
+        print("1. Összes belépési azonosító megtekintése")
         print("2. Új belépési azonosító rögzítése eszközhöz")
         print("3. Meglévő belépési azonosító / jelszó módosítása")
         print("4. Belépési azonosító törlése")
@@ -1208,7 +1245,8 @@ def fomenu():
                 1: onkormanyzat_dolgozoi,
                 2: onkormanyzat_eszkozei,
                 3: onkormanyzat_karbantartasai,
-                4: kilepes,
+                4: onkormanyzat_karbantartasai,
+                5: kilepes,
             }
 
         try:
