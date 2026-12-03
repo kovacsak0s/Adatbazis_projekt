@@ -729,7 +729,7 @@ def uj_karbantartas_rogzitese():
         (e_id, tervezett_datum, leiras)
     )
     con.commit()
-    eszkozok_listaja_admin()
+    karbantartasok_listazasa()
     print("\nTervezett karbantartás sikeresen rögzítve!\n")
 def karbantartas_teljesitese_modositasa():
     karbantartasok_listazasa()
@@ -1248,6 +1248,9 @@ def fomenu():
                 4: onkormanyzat_karbantartasai,
                 5: kilepes,
             }
+        else:
+            print("Ismeretlen felhasználói szint! Kilépés...")
+            break
 
         try:
             valasztas = int(input(f"\nVálasszon a megadott menüpontok közül (1-{felhasznaloi_szinthez_tartozo_lehetosegek}): "))
